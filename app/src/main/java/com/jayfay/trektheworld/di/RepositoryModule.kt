@@ -1,5 +1,6 @@
 package com.jayfay.trektheworld.di
 
+import com.google.firebase.remoteconfig.FirebaseRemoteConfig
 import com.jayfay.trektheworld.data.repository.AuthRepository
 import com.jayfay.trektheworld.data.repository.CharacterRepository
 import com.jayfay.trektheworld.data.repository.DefaultAuthRepository
@@ -20,8 +21,10 @@ import com.jayfay.trektheworld.data.repository.UpdateRepository
 import com.jayfay.trektheworld.data.repository.UserPreferencesRepository
 import dagger.Binds
 import dagger.Module
+import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CoroutineScope
 import javax.inject.Singleton
 
 @Module
@@ -76,9 +79,18 @@ abstract class RepositoryModule {
         impl: DefaultCharacterRepository
     ): CharacterRepository
 
-    @Binds
-    @Singleton
-    abstract fun provideUpdateRepository(
-        impl: DefaultUpdateRepository
-    ): UpdateRepository
+
+    companion object {
+
+        @Provides
+        @Singleton
+        fun provideUpdateRepository(
+            @ApplicationScope applicationScope: CoroutineScope,
+            remoteConfig: FirebaseRemoteConfig
+        ): UpdateRepository {
+            return DefaultUpdateRepository(applicationScope, remoteConfig).apply {
+                startUpdateCheck()
+            }
+        }
+    }
 }

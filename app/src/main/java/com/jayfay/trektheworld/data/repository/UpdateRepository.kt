@@ -26,7 +26,7 @@ class DefaultUpdateRepository @Inject constructor(
     private val _updateAppUrl = MutableStateFlow<String?>(null)
     override val updateAppUrl: StateFlow<String?> = _updateAppUrl.asStateFlow()
 
-    init {
+    fun startUpdateCheck() {
         applicationScope.launch {
             checkForUpdate()
         }
