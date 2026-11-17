@@ -33,13 +33,6 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class RepositoryModule {
-
-    @Binds
-    @Singleton
-    abstract fun bindUserPreferencesRepository(
-        impl: DefaultUserPreferencesRepository
-    ): UserPreferencesRepository
-
     @Binds
     @Singleton
     abstract fun provideFellowshipRepository(
@@ -72,6 +65,16 @@ abstract class RepositoryModule {
 
 
     companion object {
+        @Provides
+        @Singleton
+        fun provideUserPreferencesRepository(
+            localDatabase: LocalDatabase,
+            @ApplicationScope applicationScope: CoroutineScope
+        ): UserPreferencesRepository {
+            return DefaultUserPreferencesRepository(localDatabase, applicationScope).apply {
+                setup()
+            }
+        }
 
         @Provides
         @Singleton

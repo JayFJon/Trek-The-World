@@ -18,13 +18,13 @@ interface UserPreferencesRepository {
 
 class DefaultUserPreferencesRepository @Inject constructor(
     private val localDatabase: LocalDatabase,
-    @ApplicationScope applicationScope: CoroutineScope
+    @ApplicationScope private val applicationScope: CoroutineScope
 ) : UserPreferencesRepository {
 
     private val _distanceUnit = MutableStateFlow(DistanceUnit.KILOMETRE)
     override val distanceUnit: StateFlow<DistanceUnit> = _distanceUnit.asStateFlow()
 
-    init {
+    fun setup() {
         applicationScope.launch {
             _distanceUnit.value = localDatabase.loadDistanceUnit()
         }
