@@ -85,5 +85,4 @@ app/staging/release/
 
 app/google-services.json
 gradle/gradle-daemon-jvm.properties
-gradle/wrapper
 
