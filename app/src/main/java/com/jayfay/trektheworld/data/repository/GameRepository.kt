@@ -118,15 +118,15 @@ class DefaultGameRepository @Inject constructor(
         initialValue = emptyMap()
     )
 
-    init {
+    // region Public API
+
+    fun startSetup() {
         applicationScope.launch {
             _activeTheme.value = localDatabase.loadActiveTheme()
             loadFromLocal()
             fetchGames()
         }
     }
-
-    // region Public API
 
     override suspend fun getGameWhenReady(gameId: String, timeoutMs: Long): Game? {
         return try {

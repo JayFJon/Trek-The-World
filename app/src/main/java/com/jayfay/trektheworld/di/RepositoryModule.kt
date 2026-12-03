@@ -1,6 +1,8 @@
 package com.jayfay.trektheworld.di
 
 import com.google.firebase.remoteconfig.FirebaseRemoteConfig
+import com.jayfay.trektheworld.data.local.LocalDatabase
+import com.jayfay.trektheworld.data.network.NetworkDatabaseAPI
 import com.jayfay.trektheworld.data.repository.AuthRepository
 import com.jayfay.trektheworld.data.repository.CharacterRepository
 import com.jayfay.trektheworld.data.repository.DefaultAuthRepository
@@ -24,24 +26,13 @@ import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import javax.inject.Singleton
 
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class RepositoryModule {
-
-    @Binds
-    @Singleton
-    abstract fun bindAuthRepository(
-        impl: DefaultAuthRepository
-    ): AuthRepository
-
-    @Binds
-    @Singleton
-    abstract fun bindGameRepository(
-        impl: DefaultGameRepository
-    ): GameRepository
 
     @Binds
     @Singleton
@@ -90,6 +81,48 @@ abstract class RepositoryModule {
         ): UpdateRepository {
             return DefaultUpdateRepository(applicationScope, remoteConfig).apply {
                 startUpdateCheck()
+            }
+        }
+
+        @Provides
+        @Singleton
+        fun provideAuthRepository(
+            firebaseDatabase: NetworkDatabaseAPI,
+            localDatabase: LocalDatabase,
+            @ApplicationScope applicationScope: CoroutineScope,
+            @IoDispatcher ioDispatcher: CoroutineDispatcher
+        ): AuthRepository {
+            return DefaultAuthRepository(
+                firebaseDatabase,
+                localDatabase,
+                applicationScope,
+                ioDispatcher
+            ).apply {
+                startAnonymousAuthentication()
+            }
+        }
+
+        @Provides
+        @Singleton
+        fun provideGameRepository(
+            @ApplicationScope applicationScope: CoroutineScope,
+            firebaseDatabase: NetworkDatabaseAPI,
+            localDatabase: LocalDatabase,
+            authRepository: AuthRepository,
+            characterRepository: CharacterRepository,
+            fellowshipRepository: FellowshipRepository,
+            modesOfTravelRepository: ModeOfTravelRepository
+        ): GameRepository {
+            return DefaultGameRepository(
+                applicationScope,
+                firebaseDatabase,
+                localDatabase,
+                authRepository,
+                characterRepository,
+                fellowshipRepository,
+                modesOfTravelRepository
+            ).apply {
+                startSetup()
             }
         }
     }

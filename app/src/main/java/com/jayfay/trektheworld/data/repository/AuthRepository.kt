@@ -37,13 +37,13 @@ class DefaultAuthRepository @Inject constructor(
     private val _userState = MutableStateFlow<UserState>(UserState.Loading)
     override val userState = _userState.asStateFlow()
 
-    init {
+    // region Public API
+
+    fun startAnonymousAuthentication(){
         applicationScope.launch {
             authenticateAnonymously()
         }
     }
-
-    // region Public API
 
     override suspend fun authenticateAnonymously(): UserState = withContext(ioDispatcher) {
         val authResult = firebaseDatabase.signInAnonymously()
