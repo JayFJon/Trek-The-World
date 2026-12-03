@@ -36,6 +36,16 @@ android {
             )
         }
     }
+
+    flavorDimensions += "audience"
+    productFlavors {
+        create("internal") {
+            dimension = "audience"
+        }
+        create("external") {
+            dimension = "audience"
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_18
         targetCompatibility = JavaVersion.VERSION_18
