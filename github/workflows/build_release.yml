@@ -1,0 +1,102 @@
+name: Build Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: 'Variant to build'
+        required: true
+        default: 'Internal'
+        type: choice
+        options:
+          - Internal
+          - External
+  push:
+    tags:
+      - 'v*'
+      - '*internal*'
+      - '*external*'
+
+jobs:
+  build:
+    name: Build Signed Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Determine Variant
+        id: select-variant
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VARIANT="${{ inputs.variant }}"
+          else
+            # Normalize tag: lowercase and replace spaces with hyphens
+            RAW_TAG="${{ github.ref_name }}"
+            TAG=$(echo "$RAW_TAG" | tr '[:upper:]' '[:lower:]' | tr ' ' '-')
+            echo "Normalized tag: $TAG"
+
+            case "$TAG" in
+              *internal*)
+                VARIANT="Internal"
+                ;;
+              *external*)
+                VARIANT="External"
+                ;;
+              *)
+                echo "Tag '$RAW_TAG' does not match any release variant pattern. Skipping build."
+                echo "skip=true" >> $GITHUB_OUTPUT
+                exit 0
+                ;;
+            esac
+          fi
+          echo "skip=false" >> $GITHUB_OUTPUT
+          echo "variant=$VARIANT" >> $GITHUB_OUTPUT
+          echo "Selected variant to build: $VARIANT"
+
+      - name: Set up JDK 17
+        if: steps.select-variant.outputs.skip != 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Decode Keystore
+        if: steps.select-variant.outputs.skip != 'true'
+        run: |
+          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > release-key.jks
+
+      - name: Grant Execute Permission to Gradlew
+        if: steps.select-variant.outputs.skip != 'true'
+        run: chmod +x gradlew
+
+      - name: Build Signed Release APK & Bundle
+        if: steps.select-variant.outputs.skip != 'true'
+        env:
+          KEYSTORE_FILE: ${{ github.workspace }}/release-key.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          VARIANT: ${{ steps.select-variant.outputs.variant }}
+        run: |
+          ./gradlew :app:bundle${VARIANT}Release \
+                    :app:assemble${VARIANT}Release \
+                    --stacktrace \
+                    -Dorg.gradle.jvmargs="-Xmx4096m -XX:+UseParallelGC"
+
+      - name: Upload Release Artifacts
+        if: steps.select-variant.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-builds-${{ steps.select-variant.outputs.variant }}
+          path: |
+            app/build/outputs/apk/**/*.apk
+            app/build/outputs/bundle/**/*.aab
+          retention-days: 14
+
+      - name: Clean Keystore
+        if: always() && steps.select-variant.outputs.skip != 'true'
+        run: rm -f release-key.jks
