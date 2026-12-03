@@ -1,8 +1,5 @@
 package com.jayfay.trektheworld.viewmodel
 
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
-import androidx.core.graphics.toColorInt
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jayfay.trektheworld.data.repository.CharacterRepository
@@ -11,6 +8,7 @@ import com.jayfay.trektheworld.data.repository.GameRepository
 import com.jayfay.trektheworld.data.repository.LocationRepository
 import com.jayfay.trektheworld.model.FellowshipCharacters
 import com.jayfay.trektheworld.model.Location
+import com.jayfay.trektheworld.usecase.CreateFellowshipMapMarkersUseCase
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -21,7 +19,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import kotlin.collections.emptyList
 
 @HiltViewModel(assistedFactory = MapViewModel.Factory::class)
 class MapViewModel @AssistedInject constructor(
@@ -29,7 +26,8 @@ class MapViewModel @AssistedInject constructor(
     locationRepository: LocationRepository,
     characterRepository: CharacterRepository,
     gameRepository: GameRepository,
-    fellowshipRepository: FellowshipRepository
+    fellowshipRepository: FellowshipRepository,
+    private val createFellowshipMapMarkersUseCase: CreateFellowshipMapMarkersUseCase
 ) : ViewModel() {
 
     @AssistedFactory
@@ -49,9 +47,6 @@ class MapViewModel @AssistedInject constructor(
         val y: Float
     )
 
-    /**
-     * [characterLocations] Triple<ColourInt, X, Y>
-     */
     data class MapState(
         val locations: List<Location> = emptyList(),
         val fellowshipLocations: List<FellowshipMapMarker> = listOf(),
@@ -78,78 +73,17 @@ class MapViewModel @AssistedInject constructor(
     ) { localState, locations, games, allCharacters, allFellowships ->
 
         val game = games[gameId] ?: return@combine _state.value
-        val characterFellowships = game.userCharacters.values
-            .mapNotNull { charId ->
-                game.characterFellowshipsOrdered[charId]
-                    ?.firstOrNull { game.fellowshipStatusLookup[it]?.completed != true }
-                    ?.let { charId to it }
-            }
-            .toMap()
-        val distinctActiveFellowshipIds = characterFellowships.values.toSet()
-        val fellowshipActiveCharacterIds =
-            distinctActiveFellowshipIds.associateWith { fellowshipId ->
-                characterFellowships.filter { it.value == fellowshipId }.map { it.key }.toList()
-            }
 
-        val fellowshipMarkers = distinctActiveFellowshipIds.mapNotNull { fellowshipId ->
-
-            val presentCharacters = fellowshipActiveCharacterIds[fellowshipId]
-                .orEmpty()
-                .mapNotNull { characterId -> allCharacters.find { it.id == characterId } }
-            if (presentCharacters.isEmpty()) return@mapNotNull null
-
-            val (startingLocationId, endingLocationId) = try {
-                if (fellowshipId.contains("_")) fellowshipId.split("_")
-                else listOf(fellowshipId, fellowshipId)
-            } catch (e: Exception) {
-                listOf(fellowshipId, fellowshipId)
-            }
-            val startingLocation =
-                locations.find { it.id == startingLocationId } ?: return@mapNotNull null
-            val endingLocation =
-                locations.find { it.id == endingLocationId } ?: return@mapNotNull null
-
-            val numberOfCharactersInFellowship =
-                game.fellowshipCharactersLookup[fellowshipId]
-                    ?.required
-                    ?.size
-                    ?.coerceAtLeast(1)
-                    ?: 1
-            val distanceCoveredAveragedMetres = (game.fellowshipStatusLookup[fellowshipId]
-                ?.distanceMetres
-                ?.toDouble()
-                ?: 0.0)
-                .div(numberOfCharactersInFellowship)
-            val distanceRequiredMetres =
-                allFellowships.find { it.id == fellowshipId }?.distanceMetres
-                    ?: return@mapNotNull null
-
-            val progress =
-                (distanceCoveredAveragedMetres.toFloat() / distanceRequiredMetres.toFloat())
-                    .coerceIn(0F, 1F)
-
-            val currentX =
-                startingLocation.px + (endingLocation.px - startingLocation.px) * progress
-            val currentY =
-                startingLocation.py + (endingLocation.py - startingLocation.py) * progress
-
-            val fellowship = allFellowships.find { it.id == fellowshipId }
-
-            FellowshipMapMarker(
-                fellowshipId = fellowshipId,
-                fellowshipName = fellowship?.name ?: "",
-                characters = game.fellowshipCharactersLookup[fellowshipId]
-                    ?: FellowshipCharacters(),
-                characterNames = presentCharacters.map { it.name },
-                color = fellowship?.theme?.background?.runCatching { toColorInt() }?.getOrNull() ?: Color.Blue.toArgb(),
-                x = currentX,
-                y = currentY
-            )
-        }
+        val fellowshipMarkers = createFellowshipMapMarkersUseCase(
+            game = game,
+            locations = locations,
+            allCharacters = allCharacters,
+            allFellowships = allFellowships
+        )
 
         localState.copy(
             locations = locations,
-            fellowshipLocations = fellowshipMarkers.sortedBy { it.fellowshipName }
+            fellowshipLocations = fellowshipMarkers
         )
     }.stateIn(
         scope = viewModelScope,
